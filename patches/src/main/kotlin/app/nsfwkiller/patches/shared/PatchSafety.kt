@@ -1,5 +1,6 @@
 package app.nsfwkiller.patches.shared
 
+import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -8,11 +9,12 @@ import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstructio
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 /**
  * Shared bytecode inspection helpers that keep NSFW Killer hooks resilient when stacked
- * alongside third-party Morphe patch bundles (e.g. Piko) or across nearby app versions.
+ * alongside other third-party Morphe patch bundles or across nearby app versions.
  */
 object PatchSafety {
     private val LIST_ADD_OWNER_CLASSES = setOf(
@@ -24,39 +26,21 @@ object PatchSafety {
     )
 
     /**
-     * Returns true if [method] already invokes any of [methodNames] on [classDescriptor]
-     * (used to enforce deterministic mode precedence regardless of patch execution order).
+     * Resolves the Kotlin `Unit` singleton field (`Lkotlin/Unit;->a` vs `INSTANCE`, or R8-renamed
+     * equivalent) from the method's own bytecode so coroutine hooks stay safe across versions.
      */
-    fun hasInvokeTo(method: Method, classDescriptor: String, methodNames: Set<String>): Boolean {
-        val insns = method.implementation?.instructions ?: return false
-        return insns.any { insn ->
-            insn is ReferenceInstruction &&
-                (insn.reference as? MethodReference)?.let { ref ->
-                    ref.definingClass == classDescriptor && ref.name in methodNames
-                } == true
+    fun findUnitFieldRef(method: Method): String? {
+        val insns = method.implementation?.instructions?.toList() ?: return null
+        for (i in insns.indices.reversed()) {
+            val insn = insns[i]
+            if (insn.opcode == Opcode.SGET_OBJECT && insn is ReferenceInstruction) {
+                val ref = insn.reference as? FieldReference ?: continue
+                if (ref.definingClass == "Lkotlin/Unit;" && ref.type == "Lkotlin/Unit;") {
+                    return "${ref.definingClass}->${ref.name}:${ref.type}"
+                }
+            }
         }
-    }
-
-    /**
-     * Returns true if [method] already starts with a direct Reddit text-only return
-     * injected by [redditTextOnlyModePatch].
-     */
-    fun hasRedditDirectTextOnlyReturn(method: Method): Boolean {
-        val insns = method.implementation?.instructions?.take(4)?.toList() ?: return false
-        if (insns.size < 2) return false
-        val first = insns[0]
-        val second = insns[1]
-        if (first.opcode == Opcode.CONST_4 &&
-            first is NarrowLiteralInstruction &&
-            first.narrowLiteral == 0 &&
-            (second.opcode == Opcode.RETURN || second.opcode == Opcode.RETURN_OBJECT)
-        ) {
-            return true
-        }
-        return first is ReferenceInstruction &&
-            (first.reference as? MethodReference)?.let {
-                it.definingClass == "Lkotlin/collections/MapsKt;" && it.name == "emptyMap"
-            } == true
+        return null
     }
 
     /**
@@ -97,7 +81,7 @@ object PatchSafety {
                 else -> 1
             }
         }
-        val isStatic = (method.accessFlags and com.android.tools.smali.dexlib2.AccessFlags.STATIC.value) != 0
+        val isStatic = (method.accessFlags and AccessFlags.STATIC.value) != 0
         // Instance method: p0=this, p1=first explicit param (registerCount - paramWords).
         // Static method:   p0=first explicit param, p1=second explicit param.
         val targetP1 = if (isStatic) impl.registerCount - paramWords + 1 else impl.registerCount - paramWords

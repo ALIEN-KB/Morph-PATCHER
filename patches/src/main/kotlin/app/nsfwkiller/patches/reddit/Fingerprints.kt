@@ -99,6 +99,23 @@ object Over18SettingsEventHandlerFallbackFingerprint : Fingerprint(
 )
 
 /**
+ * String-anchored fallback for the Over-18 settings event handler on versions where
+ * Over18UserSettingsViewModel was renamed or refactored (never matches repository getters).
+ */
+object Over18SettingsStringAnchorFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC),
+    returnType = "V",
+    parameters = listOf("L"),
+    filters = listOf(
+        string("nsfw_over18_enabled")
+    ),
+    custom = { _, classDef ->
+        classDef.type.startsWith("Lcom/reddit/") &&
+            (classDef.type.contains("usersettings") || classDef.type.contains("Over18"))
+    }
+)
+
+/**
  * BlurNsfwUserSettingsItem switch composable (over18, blurNsfw, enabled, modifier, composer, int).
  */
 object BlurNsfwSettingsSwitchFingerprint : Fingerprint(

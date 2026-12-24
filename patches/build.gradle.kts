@@ -16,10 +16,10 @@ patches {
     about {
         name = "Morphe NSFW Killer Patches"
         description = "Blocks adult/NSFW content, disables sensitive media toggles, and locks blur overlays on X (Twitter) and Reddit."
-        source = "https://github.com/ALIEN-KB/morphe-nsfw-killer-patches"
+        source = "https://github.com/ALIEN-KB/Morph-PATCHER"
         author = "ALIEN-KB"
-        contact = "https://github.com/ALIEN-KB/morphe-nsfw-killer-patches/issues"
-        website = "https://github.com/ALIEN-KB/morphe-nsfw-killer-patches"
+        contact = "https://github.com/ALIEN-KB/Morph-PATCHER/issues"
+        website = "https://github.com/ALIEN-KB/Morph-PATCHER"
         license = "GPLv3"
     }
 }
@@ -31,6 +31,7 @@ val patchListGeneratorClasspath = configurations.create("patchListGeneratorClass
 dependencies {
     compileOnly(libs.gson)
     patchListGeneratorClasspath(libs.gson)
+    testImplementation(libs.junit)
 
     // Android API level 26 is the minimum API the patches are compiled for (see buildAndroid).
     signature(libs.android.api.signature) { artifact { type = "signature" } }

@@ -106,20 +106,48 @@ public final class NsfwKillerPrefs {
         }
     }
 
+    private static Field findUniqueImmutableListField(Class<?> cls) {
+        Field match = null;
+        for (Field candidate : cls.getDeclaredFields()) {
+            String typeName = candidate.getType().getName();
+            if (typeName.startsWith("kotlinx.collections.immutable.")) {
+                if (match != null) return null; // Ambiguous — bail safely rather than picking the wrong field.
+                match = candidate;
+            }
+        }
+        if (match != null) {
+            match.setAccessible(true);
+        }
+        return match;
+    }
+
     private static Object readXPostMediaField(Object postContent) {
         if (postContent == null) return null;
         try {
             Field f = xPostMediaField;
             if (f == null) {
-                f = postContent.getClass().getDeclaredField("d");
-                f.setAccessible(true);
+                try {
+                    f = postContent.getClass().getDeclaredField("d");
+                    f.setAccessible(true);
+                } catch (NoSuchFieldException missing) {
+                    f = findUniqueImmutableListField(postContent.getClass());
+                    if (f != null) {
+                        warnOnce(
+                            "x_post_media_field_fallback",
+                            "X PostContent field 'd' renamed; using unique immutable list field '" + f.getName() + "'.",
+                            null
+                        );
+                    } else {
+                        throw missing;
+                    }
+                }
                 xPostMediaField = f;
             }
             return f.get(postContent);
         } catch (Throwable t) {
             warnOnce(
                 "x_post_media_field",
-                "X PostContent media field 'd' not found on this version; leaving media untouched.",
+                "X PostContent media field not found on this version; leaving media untouched.",
                 t
             );
             return null;
@@ -371,14 +399,26 @@ public final class NsfwKillerPrefs {
             Class<?> searchCls = Class.forName("com.x.settings.search.o", false, cl);
             List keywords = (List) searchCls.getField("g").get(null);
 
-            Class<?> textIface = Class.forName("com.x.models.nd", false, cl);
-            Class<?> actionIface = Class.forName("com.x.settings.common.x", false, cl);
-            Class<?> iconCls = Class.forName("com.x.icons.b", false, cl);
-            Class<?> itemCls = Class.forName("com.x.settings.common.d", false, cl);
+            Class<?> itemCls = (!list.isEmpty() && list.get(0) != null)
+                ? list.get(0).getClass()
+                : Class.forName("com.x.settings.common.d", false, cl);
+            java.lang.reflect.Constructor<?> itemCtor = null;
+            for (java.lang.reflect.Constructor<?> ctor : itemCls.getConstructors()) {
+                Class<?>[] params = ctor.getParameterTypes();
+                if (params.length == 7
+                        && List.class.isAssignableFrom(params[3])
+                        && List.class.isAssignableFrom(params[4])
+                        && params[5] == String.class
+                        && params[6] == int.class) {
+                    itemCtor = ctor;
+                    break;
+                }
+            }
+            if (itemCtor == null) {
+                throw new NoSuchMethodException("7-arg settings item constructor not found on " + itemCls.getName());
+            }
 
-            Object item = itemCls.getConstructor(
-                    textIface, actionIface, iconCls, List.class, List.class, String.class, int.class)
-                .newInstance(title, action, null, null, keywords, null, 44);
+            Object item = itemCtor.newInstance(title, action, null, null, keywords, null, 44);
             list.add(item);
         } catch (Throwable t) {
             warnOnce(

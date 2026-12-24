@@ -11,7 +11,8 @@ import java.util.List;
 /**
  * Helper for X (Twitter) sensitive media interstitial synthesis when the server
  * omits BlurImageInterstitial (e.g. non-VPN regions) even though SensitiveMediaWarning
- * or isPossiblySensitive is set. Fails safely with diagnostic logging on unsupported versions.
+ * or isPossiblySensitive is set. Discovers every required class from the live presenter
+ * object graph and constructor signatures with zero hardcoded obfuscated class names.
  */
 @SuppressWarnings("unused")
 public final class XSensitiveMediaHelper {
@@ -24,8 +25,8 @@ public final class XSensitiveMediaHelper {
     private static Field postContentField;
     private static Field possiblySensitiveField;
     private static Method postMediaMethod;
-    private static Method mediaWarningMethod;
-    private static Method warningAnyMethod;
+    private static volatile Method mediaWarningMethod;
+    private static volatile Method warningAnyMethod;
 
     private static Object alignmentNatural;
     private static Constructor<?> richTextCtor;
@@ -35,49 +36,72 @@ public final class XSensitiveMediaHelper {
     private XSensitiveMediaHelper() {}
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static synchronized void init(ClassLoader cl) {
+    private static synchronized void init(Object presenter) {
         if (initialized || initFailed) return;
-        if (cl == null) {
-            initFailed = true;
-            Log.w(TAG, "XSensitiveMediaHelper: ClassLoader unavailable; disabling interstitial synthesis safely.");
-            return;
-        }
         try {
-            Class<?> presenterCls = Class.forName("com.x.sensitivemedia.impl.q", false, cl);
+            Class<?> presenterCls = presenter.getClass();
             presenterPostField = presenterCls.getDeclaredField("a");
             presenterPostField.setAccessible(true);
 
-            Class<?> postCls = Class.forName("com.x.models.s1", false, cl);
+            Class<?> postCls = presenterPostField.getType();
             postInterstitialField = postCls.getDeclaredField("f");
             postInterstitialField.setAccessible(true);
             postContentField = postCls.getDeclaredField("b");
             postContentField.setAccessible(true);
             postMediaMethod = postCls.getMethod("h");
 
-            Class<?> postContentCls = Class.forName("com.x.models.v0", false, cl);
+            Class<?> postContentCls = postContentField.getType();
             possiblySensitiveField = postContentCls.getDeclaredField("H");
             possiblySensitiveField.setAccessible(true);
 
-            Class<?> mediaItemCls = Class.forName("com.x.models.d5", false, cl);
-            mediaWarningMethod = mediaItemCls.getMethod("j");
+            // Walk postInterstitial -> MediaInterstitial(BlurInterstitial) ->
+            // BlurInterstitial(double, RichText, RichText, EnumD, ArrayList) ->
+            // RichText(String, boolean, AlignmentEnum, List) with zero Class.forName lookups.
+            Class<?> interstitialCls = postInterstitialField.getType();
+            for (Constructor<?> ctor : interstitialCls.getConstructors()) {
+                Class<?>[] params = ctor.getParameterTypes();
+                if (params.length == 1 && !params[0].isPrimitive()) {
+                    mediaInterstitialCtor = ctor;
+                    break;
+                }
+            }
+            if (mediaInterstitialCtor == null) {
+                throw new NoSuchMethodException("1-arg MediaInterstitial constructor not found on " + interstitialCls.getName());
+            }
 
-            Class<?> warningCls = Class.forName("com.x.models.media.d4", false, cl);
-            warningAnyMethod = warningCls.getMethod("a");
+            Class<?> blurCls = mediaInterstitialCtor.getParameterTypes()[0];
+            for (Constructor<?> ctor : blurCls.getConstructors()) {
+                Class<?>[] params = ctor.getParameterTypes();
+                if (params.length == 5
+                        && params[0] == double.class
+                        && params[1] == params[2]
+                        && ArrayList.class.isAssignableFrom(params[4])) {
+                    blurInterstitialCtor = ctor;
+                    break;
+                }
+            }
+            if (blurInterstitialCtor == null) {
+                throw new NoSuchMethodException("5-arg BlurInterstitial constructor not found on " + blurCls.getName());
+            }
 
-            Class<?> alignEnumCls = Class.forName("com.x.models.text.l0", false, cl);
+            Class<?> richTextCls = blurInterstitialCtor.getParameterTypes()[1];
+            for (Constructor<?> ctor : richTextCls.getConstructors()) {
+                Class<?>[] params = ctor.getParameterTypes();
+                if (params.length == 4
+                        && params[0] == String.class
+                        && params[1] == boolean.class
+                        && params[2].isEnum()
+                        && List.class.isAssignableFrom(params[3])) {
+                    richTextCtor = ctor;
+                    break;
+                }
+            }
+            if (richTextCtor == null) {
+                throw new NoSuchMethodException("4-arg RichText constructor not found on " + richTextCls.getName());
+            }
+
+            Class<?> alignEnumCls = richTextCtor.getParameterTypes()[2];
             alignmentNatural = Enum.valueOf((Class<Enum>) alignEnumCls, "Natural");
-
-            Class<?> richTextCls = Class.forName("com.x.models.text.k0", false, cl);
-            richTextCtor = richTextCls.getConstructor(
-                    String.class, boolean.class, alignEnumCls, List.class);
-
-            Class<?> enumDCls = Class.forName("com.x.models.interstitial.d", false, cl);
-            Class<?> blurCls = Class.forName("com.x.models.interstitial.e", false, cl);
-            blurInterstitialCtor = blurCls.getConstructor(
-                    double.class, richTextCls, richTextCls, enumDCls, ArrayList.class);
-
-            Class<?> interstitialCls = Class.forName("com.x.models.interstitial.h", false, cl);
-            mediaInterstitialCtor = interstitialCls.getConstructor(blurCls);
 
             initialized = true;
         } catch (Throwable t) {
@@ -86,10 +110,33 @@ public final class XSensitiveMediaHelper {
         }
     }
 
+    private static boolean hasSensitiveMediaWarning(Object mediaItem) {
+        if (mediaItem == null) return false;
+        try {
+            Method warnMethod = mediaWarningMethod;
+            if (warnMethod == null) {
+                warnMethod = mediaItem.getClass().getMethod("j");
+                mediaWarningMethod = warnMethod;
+            }
+            Object warning = warnMethod.invoke(mediaItem);
+            if (warning == null) return false;
+
+            Method anyMethod = warningAnyMethod;
+            if (anyMethod == null) {
+                anyMethod = warning.getClass().getMethod("a");
+                warningAnyMethod = anyMethod;
+            }
+            return Boolean.TRUE.equals(anyMethod.invoke(warning));
+        } catch (Throwable t) {
+            Log.w(TAG, "XSensitiveMediaHelper warning lookup failed on this X version.", t);
+            return false;
+        }
+    }
+
     public static void ensureInterstitial(Object presenter) {
         if (presenter == null || initFailed) return;
         if (!initialized) {
-            init(presenter.getClass().getClassLoader());
+            init(presenter);
             if (!initialized) return;
         }
         try {
@@ -107,9 +154,7 @@ public final class XSensitiveMediaHelper {
                 Object mediaObj = postMediaMethod.invoke(post);
                 if (mediaObj instanceof Iterable) {
                     for (Object item : (Iterable<?>) mediaObj) {
-                        if (item == null) continue;
-                        Object warning = mediaWarningMethod.invoke(item);
-                        if (warning != null && Boolean.TRUE.equals(warningAnyMethod.invoke(warning))) {
+                        if (hasSensitiveMediaWarning(item)) {
                             hasSensitiveWarning = true;
                             break;
                         }

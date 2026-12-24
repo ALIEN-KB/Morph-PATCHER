@@ -3,6 +3,7 @@ package app.nsfwkiller.patches.twitter
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.stringOption
 import app.nsfwkiller.patches.shared.Constants.COMPATIBILITY_TWITTER
 import app.nsfwkiller.patches.shared.Constants.EXTENSION_ARCHIVE
 import app.nsfwkiller.patches.shared.Constants.PREFS_CLASS
@@ -12,9 +13,6 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-
-private val X_TEXT_ONLY_METHODS = setOf("getXPostTextOnly", "getXRepostTextOnly")
-private val X_FOLLOWING_METHODS = setOf("getXPostMediaFollowingOnly", "getXRepostMediaFollowingOnly")
 
 @Suppress("unused")
 val xForceHideSensitiveMediaPatch = patch(
@@ -66,7 +64,7 @@ val xHideSensitiveMediaSettingsPatch = patch(
         SensitiveMediaSettingsListFingerprint.method.addInstructions(
             0,
             """
-                invoke-static {}, Lkotlin/collections/CollectionsKt;->emptyList()Ljava/util/List;
+                invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
                 move-result-object v0
                 return-object v0
             """.trimIndent()
@@ -136,76 +134,6 @@ val xForceSensitiveMediaInterstitialPatch = patch(
 }
 
 @Suppress("unused")
-val xTextOnlyModePatch = patch(
-    name = "Text-only mode",
-    description = "Optional mode: removes all images, GIFs, and videos from X posts and reposts so only text posts are shown.",
-    default = false
-) {
-    compatibleWith(COMPATIBILITY_TWITTER)
-
-    extendWith(EXTENSION_ARCHIVE)
-
-    execute {
-        // Routed through NsfwKillerPrefs so different X versions never crash if the immutable list
-        // helper class is renamed; Text-only always takes highest precedence over other modes.
-        PostContentMediaListFingerprint.method.addInstructions(
-            0,
-            """
-                invoke-static { p0 }, $PREFS_CLASS->getXPostTextOnly(Ljava/lang/Object;)Ljava/lang/Object;
-                move-result-object p0
-                check-cast p0, Lkotlinx/collections/immutable/d;
-                return-object p0
-            """.trimIndent()
-        )
-        RepostMediaListFingerprint.method.addInstructions(
-            0,
-            """
-                invoke-static { p0 }, $PREFS_CLASS->getXRepostTextOnly(Ljava/lang/Object;)Ljava/lang/Object;
-                move-result-object p0
-                check-cast p0, Lkotlinx/collections/immutable/d;
-                return-object p0
-            """.trimIndent()
-        )
-    }
-}
-
-@Suppress("unused")
-val xFollowingOnlyMediaPatch = patch(
-    name = "Following-only media",
-    description = "Optional mode: shows images and videos only from accounts you follow. Posts and reposts from other accounts render as text-only.",
-    default = false
-) {
-    compatibleWith(COMPATIBILITY_TWITTER)
-
-    extendWith(EXTENSION_ARCHIVE)
-
-    execute {
-        if (!PatchSafety.hasInvokeTo(PostContentMediaListFingerprint.method, PREFS_CLASS, X_TEXT_ONLY_METHODS)) {
-            PostContentMediaListFingerprint.method.addInstructions(
-                0,
-                """
-                    invoke-static { p0 }, $PREFS_CLASS->getXPostMediaFollowingOnly(Ljava/lang/Object;)Ljava/lang/Object;
-                    move-result-object p0
-                    check-cast p0, Lkotlinx/collections/immutable/d;
-                    return-object p0
-                """.trimIndent()
-            )
-        }
-        if (!PatchSafety.hasInvokeTo(RepostMediaListFingerprint.method, PREFS_CLASS, X_TEXT_ONLY_METHODS)) {
-            RepostMediaListFingerprint.method.addInstructions(
-                0,
-                """
-                    invoke-static { p0 }, $PREFS_CLASS->getXRepostMediaFollowingOnly(Ljava/lang/Object;)Ljava/lang/Object;
-                    move-result-object p0
-                    check-cast p0, Lkotlinx/collections/immutable/d;
-                    return-object p0
-                """.trimIndent()
-            )
-        }
-    }
-}
-
-@Suppress("unused")
 val xLockSensitiveMediaBlurPatch = patch(
     name = "Lock NSFW blur overlay",
     description = "Hides the 'Show' button on blurred sensitive media overlays so adult/sensitive content stays permanently blurred.",
@@ -225,9 +153,9 @@ val xLockSensitiveMediaBlurPatch = patch(
 }
 
 @Suppress("unused")
-val xInAppModeSettingsPatch = patch(
-    name = "In-app mode settings",
-    description = "Optional: adds an 'NSFW Killer Modes' menu inside X Settings -> Privacy and safety -> Content you see to toggle Text-only mode and Following-only media live inside the app.",
+val xMediaFilterModePatch = patch(
+    name = "Media filter mode",
+    description = "Optional media filter: choose between an in-app toggle menu ('NSFW Killer Modes' in Content you see), Following-only media (followed accounts only), or Text-only mode.",
     default = false
 ) {
     compatibleWith(COMPATIBILITY_TWITTER)
@@ -236,62 +164,78 @@ val xInAppModeSettingsPatch = patch(
 
     extendWith(EXTENSION_ARCHIVE)
 
+    val mode by stringOption(
+        key = "mode",
+        default = "in_app",
+        values = mapOf(
+            "In-app toggle menu" to "in_app",
+            "Following-only media" to "following_only",
+            "Text-only mode" to "text_only"
+        ),
+        title = "Filter mode",
+        description = "Select a single media filtering mode for X posts and reposts.",
+        required = true
+    )
+
     execute {
-        // 1. Add "NSFW Killer Modes" entry to ContentYouSeeSettingsList right before CollectionsKt.build(list)
-        //    using register-safe invoke-static/range so extra locals from third-party patches cannot break dexing.
-        ContentYouSeeSettingsListFingerprint.method.apply {
-            val insns = implementation!!.instructions.toList()
-            val buildIdx = insns.indexOfFirst { insn ->
-                insn is ReferenceInstruction &&
-                    (insn.reference as? MethodReference)?.let {
-                        it.definingClass == "Lkotlin/collections/CollectionsKt;" && it.name == "build"
-                    } == true
-            }
-            if (buildIdx != -1) {
-                val listReg = PatchSafety.extractSingleArgRegister(insns[buildIdx])
-                if (listReg != null) {
-                    addInstructions(
-                        buildIdx,
-                        """
-                            invoke-static/range { v$listReg .. v$listReg }, $PREFS_CLASS->addXSettingsEntry(Ljava/util/List;)V
-                        """.trimIndent()
-                    )
+        val (postHelper, repostHelper) = when (mode) {
+            "text_only" -> "getXPostTextOnly" to "getXRepostTextOnly"
+            "following_only" -> "getXPostMediaFollowingOnly" to "getXRepostMediaFollowingOnly"
+            else -> {
+                // "in_app": add "NSFW Killer Modes" entry right before CollectionsKt.build(list)
+                // using register-safe invoke-static/range so extra locals from third-party patches cannot break dexing.
+                ContentYouSeeSettingsListFingerprint.method.apply {
+                    val insns = implementation!!.instructions.toList()
+                    val buildIdx = insns.indexOfFirst { insn ->
+                        insn is ReferenceInstruction &&
+                            (insn.reference as? MethodReference)?.let {
+                                it.definingClass == "Lkotlin/collections/CollectionsKt;" && it.name == "build"
+                            } == true
+                    }
+                    if (buildIdx != -1) {
+                        val listReg = PatchSafety.extractSingleArgRegister(insns[buildIdx])
+                        if (listReg != null) {
+                            addInstructions(
+                                buildIdx,
+                                """
+                                    invoke-static/range { v$listReg .. v$listReg }, $PREFS_CLASS->addXSettingsEntry(Ljava/util/List;)V
+                                """.trimIndent()
+                            )
+                        }
+                    }
                 }
+
+                SensitiveMediaScreenInitFingerprint.method.addInstructions(
+                    0,
+                    """
+                        invoke-static {}, $PREFS_CLASS->showSettingsDialog()V
+                    """.trimIndent()
+                )
+
+                "getXPostMedia" to "getXRepostMedia"
             }
         }
 
-        // 2. Pop up the Morphe NSFW Killer Modes dialog when opening that settings item
-        SensitiveMediaScreenInitFingerprint.method.addInstructions(
+        val postReturnType = PostContentMediaListFingerprint.method.returnType
+        PostContentMediaListFingerprint.method.addInstructions(
             0,
             """
-                invoke-static {}, $PREFS_CLASS->showSettingsDialog()V
+                invoke-static { p0 }, $PREFS_CLASS->$postHelper(Ljava/lang/Object;)Ljava/lang/Object;
+                move-result-object p0
+                check-cast p0, $postReturnType
+                return-object p0
             """.trimIndent()
         )
 
-        // 3. Enforce runtime Text-only / Following-only preferences only if no higher-priority
-        //    static mode (Text-only / Following-only) already hooked the getter.
-        val higherPriorityMethods = X_TEXT_ONLY_METHODS + X_FOLLOWING_METHODS
-        if (!PatchSafety.hasInvokeTo(PostContentMediaListFingerprint.method, PREFS_CLASS, higherPriorityMethods)) {
-            PostContentMediaListFingerprint.method.addInstructions(
-                0,
-                """
-                    invoke-static { p0 }, $PREFS_CLASS->getXPostMedia(Ljava/lang/Object;)Ljava/lang/Object;
-                    move-result-object p0
-                    check-cast p0, Lkotlinx/collections/immutable/d;
-                    return-object p0
-                """.trimIndent()
-            )
-        }
-        if (!PatchSafety.hasInvokeTo(RepostMediaListFingerprint.method, PREFS_CLASS, higherPriorityMethods)) {
-            RepostMediaListFingerprint.method.addInstructions(
-                0,
-                """
-                    invoke-static { p0 }, $PREFS_CLASS->getXRepostMedia(Ljava/lang/Object;)Ljava/lang/Object;
-                    move-result-object p0
-                    check-cast p0, Lkotlinx/collections/immutable/d;
-                    return-object p0
-                """.trimIndent()
-            )
-        }
+        val repostReturnType = RepostMediaListFingerprint.method.returnType
+        RepostMediaListFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static { p0 }, $PREFS_CLASS->$repostHelper(Ljava/lang/Object;)Ljava/lang/Object;
+                move-result-object p0
+                check-cast p0, $repostReturnType
+                return-object p0
+            """.trimIndent()
+        )
     }
 }
