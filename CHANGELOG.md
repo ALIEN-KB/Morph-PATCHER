@@ -1,3 +1,10 @@
+## 1.0.0 (2026-12-24)
+
+### ✨ New Features
+
+* **extensions:** add NSFW killer extension and sensitive media helpers ([10e0a0f](https://github.com/ALIEN-KB/Morph-PATCHER/commit/10e0a0fe7785a6d6447febf0875e96049692fb84))
+* **patches:** add fallback fingerprint and robust handling for reddit NSFW settings ([aee3d6d](https://github.com/ALIEN-KB/Morph-PATCHER/commit/aee3d6d10e2877f54dda2c3f7c5c0e8d8459bee4))
+
 ## [1.1.5](https://github.com/ALIEN-KB/morphe-nsfw-killer-patches/compare/v1.1.4...v1.1.5) (2026-12-24)
 
 ### 🐛 Bug Fixes
