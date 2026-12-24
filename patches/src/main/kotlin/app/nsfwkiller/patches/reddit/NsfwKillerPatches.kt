@@ -2,11 +2,15 @@ package app.nsfwkiller.patches.reddit
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import app.nsfwkiller.patches.shared.Constants.COMPATIBILITY_REDDIT
 import app.nsfwkiller.patches.shared.Constants.EXTENSION_ARCHIVE
 import app.nsfwkiller.patches.shared.Constants.PREFS_CLASS
 import app.nsfwkiller.patches.shared.PatchSafety
+import java.util.logging.Logger
+
+private val LOGGER = Logger.getLogger("MorpheNSFW")
 
 private val REDDIT_FOLLOWING_METHODS = setOf(
     "getRedditLinkMediaFollowingOnly",
@@ -83,23 +87,44 @@ val redditLockNsfwSettingsPatch = patch(
     compatibleWith(COMPATIBILITY_REDDIT)
 
     execute {
-        // Ignore all toggle events on the "Show NSFW (18+)" settings screen.
-        Over18SettingsEventHandlerFingerprint.method.addInstructions(
-            0,
-            """
-                return-void
-            """.trimIndent()
-        )
+        val over18Handler = Over18SettingsEventHandlerFingerprint.methodOrNull
+            ?: Over18SettingsEventHandlerFallbackFingerprint.methodOrNull
+        val blurSwitch = BlurNsfwSettingsSwitchFingerprint.methodOrNull
+
+        if (over18Handler == null && blurSwitch == null) {
+            throw PatchException(
+                "Neither 'Show NSFW (18+)' nor 'Blur NSFW images' settings toggle matched on this Reddit version."
+            )
+        }
+
+        // Ignore all toggle events on the "Show NSFW (18+)" settings screen when matched.
+        if (over18Handler != null) {
+            over18Handler.addInstructions(
+                0,
+                """
+                    return-void
+                """.trimIndent()
+            )
+        } else {
+            LOGGER.warning(
+                "Over18SettingsEventHandlerFingerprint did not match this Reddit version; " +
+                    "keeping 'Blur NSFW images' locked and relying on 'Force hide NSFW content' for Over-18."
+            )
+        }
 
         // Lock the "Blur NSFW images" switch: over18=false, blurNsfw=true, enabled=false.
-        BlurNsfwSettingsSwitchFingerprint.method.addInstructions(
-            0,
-            """
-                const/4 p1, 0x0
-                const/4 p2, 0x1
-                const/4 p3, 0x0
-            """.trimIndent()
-        )
+        if (blurSwitch != null) {
+            blurSwitch.addInstructions(
+                0,
+                """
+                    const/4 p1, 0x0
+                    const/4 p2, 0x1
+                    const/4 p3, 0x0
+                """.trimIndent()
+            )
+        } else {
+            LOGGER.warning("BlurNsfwSettingsSwitchFingerprint did not match this Reddit version.")
+        }
     }
 }
 
@@ -224,21 +249,33 @@ val redditInAppModeSettingsPatch = patch(
     execute {
         // 1. Re-enable the Blur NSFW switch row by matching the exact injected triplet
         //    (p1=0, p2=1, p3=0) rather than assuming fixed instruction indices 0 and 2.
-        val triplet = PatchSafety.findLockSwitchTriplet(BlurNsfwSettingsSwitchFingerprint.method)
-        if (triplet != null) {
-            BlurNsfwSettingsSwitchFingerprint.method.replaceInstruction(triplet.first, "const/4 p1, 0x1")
-            BlurNsfwSettingsSwitchFingerprint.method.replaceInstruction(triplet.second, "const/4 p3, 0x1")
+        val blurSwitch = BlurNsfwSettingsSwitchFingerprint.methodOrNull
+        if (blurSwitch != null) {
+            val triplet = PatchSafety.findLockSwitchTriplet(blurSwitch)
+            if (triplet != null) {
+                blurSwitch.replaceInstruction(triplet.first, "const/4 p1, 0x1")
+                blurSwitch.replaceInstruction(triplet.second, "const/4 p3, 0x1")
+            } else {
+                LOGGER.warning("Lock switch triplet not found in BlurNsfwSettingsSwitchFingerprint; skipping switch unlock.")
+            }
+        } else {
+            LOGGER.warning("BlurNsfwSettingsSwitchFingerprint not found on this Reddit version; skipping switch unlock.")
         }
 
         // 2. Intercept switch coroutine to open Morphe NSFW Killer Modes dialog instead of changing blur_nsfw
-        BlurNsfwSwitchCoroutineFingerprint.method.addInstructions(
-            0,
-            """
-                invoke-static {}, $PREFS_CLASS->showSettingsDialog()V
-                sget-object v0, Lkotlin/Unit;->a:Lkotlin/Unit;
-                return-object v0
-            """.trimIndent()
-        )
+        val blurCoroutine = BlurNsfwSwitchCoroutineFingerprint.methodOrNull
+        if (blurCoroutine != null) {
+            blurCoroutine.addInstructions(
+                0,
+                """
+                    invoke-static {}, $PREFS_CLASS->showSettingsDialog()V
+                    sget-object v0, Lkotlin/Unit;->a:Lkotlin/Unit;
+                    return-object v0
+                """.trimIndent()
+            )
+        } else {
+            LOGGER.warning("BlurNsfwSwitchCoroutineFingerprint did not match this Reddit version; in-app dialog trigger unavailable.")
+        }
 
         // 3. Enforce runtime Text-only / Following-only preferences only if no higher-priority
         //    static mode (Text-only / Following-only) already hooked the getter.

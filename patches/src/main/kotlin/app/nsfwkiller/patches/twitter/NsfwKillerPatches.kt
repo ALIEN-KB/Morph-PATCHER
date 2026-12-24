@@ -57,8 +57,8 @@ val xHideSensitiveMediaSettingsPatch = patch(
         // Resolve settings_sensitive_media_title dynamically from the APK's resource table match
         // (via SensitiveMediaSettingsListFingerprint's resourceLiteral filter) so resource shifts
         // from other patchers or APK versions do not break row removal.
-        val sensitiveTitleResId = SensitiveMediaSettingsListFingerprint.instructionMatches
-            .firstOrNull()
+        val sensitiveTitleResId = SensitiveMediaSettingsListFingerprint.instructionMatchesOrNull
+            ?.firstOrNull()
             ?.instruction
             ?.let { (it as? NarrowLiteralInstruction)?.narrowLiteral }
 

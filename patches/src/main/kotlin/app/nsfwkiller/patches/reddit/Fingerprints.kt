@@ -85,6 +85,20 @@ object Over18SettingsEventHandlerFingerprint : Fingerprint(
 )
 
 /**
+ * Fallback matching Over18UserSettingsViewModel in any com.reddit.* package (e.g. older/newer
+ * Reddit builds like 2026.40.0 where the ViewModel moved packages or dropped FINAL).
+ */
+object Over18SettingsEventHandlerFallbackFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC),
+    returnType = "V",
+    parameters = listOf("L"),
+    custom = { _, classDef ->
+        classDef.type.startsWith("Lcom/reddit/") &&
+            classDef.type.endsWith("/Over18UserSettingsViewModel;")
+    }
+)
+
+/**
  * BlurNsfwUserSettingsItem switch composable (over18, blurNsfw, enabled, modifier, composer, int).
  */
 object BlurNsfwSettingsSwitchFingerprint : Fingerprint(
