@@ -1,4 +1,4 @@
-package app.template.extension;
+package app.nsfwkiller.extension;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -7,24 +7,31 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.widget.Toast;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Runtime preferences and in-app settings dialog for optional NSFW Killer modes
- * (Text-only mode and Following-only media).
+ * Runtime preferences, safe cross-version media filtering helpers, and in-app settings dialog
+ * for optional NSFW Killer modes (Text-only mode and Following-only media).
  */
 @SuppressWarnings("unused")
 public final class NsfwKillerPrefs {
+    private static final String TAG = "MorpheNSFW";
     private static final String PREFS_NAME = "morphe_nsfw_killer_prefs";
     private static final String KEY_TEXT_ONLY = "text_only_mode";
     private static final String KEY_FOLLOWING_ONLY = "following_only_media";
 
+    private static final ConcurrentHashMap<String, Boolean> LOGGED_WARNINGS = new ConcurrentHashMap<>();
+
     private static volatile SharedPreferences cachedPrefs;
     private static volatile Object cachedEmptyImmutableList;
+    private static volatile boolean emptyImmutableLookupFailed = false;
     private static volatile Field xPostMediaField;
     private static volatile Field xRepostPostField;
     private static volatile Field rLinkSubscribedField;
@@ -34,6 +41,16 @@ public final class NsfwKillerPrefs {
     private static volatile Field rLinkIsVideoField;
 
     private NsfwKillerPrefs() {}
+
+    private static void warnOnce(String key, String message, Throwable error) {
+        if (LOGGED_WARNINGS.putIfAbsent(key, Boolean.TRUE) == null) {
+            if (error != null) {
+                Log.w(TAG, message, error);
+            } else {
+                Log.w(TAG, message);
+            }
+        }
+    }
 
     private static SharedPreferences getPrefs() {
         if (cachedPrefs != null) return cachedPrefs;
@@ -45,7 +62,8 @@ public final class NsfwKillerPrefs {
                 cachedPrefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                 return cachedPrefs;
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce("prefs_lookup", "Unable to access application SharedPreferences.", t);
         }
         return null;
     }
@@ -71,12 +89,19 @@ public final class NsfwKillerPrefs {
 
     private static Object getEmptyImmutableList(ClassLoader cl) {
         if (cachedEmptyImmutableList != null) return cachedEmptyImmutableList;
+        if (emptyImmutableLookupFailed || cl == null) return null;
         try {
             Class<?> immCls = Class.forName("kotlinx.collections.immutable.a", false, cl);
             Method toImm = immCls.getMethod("N", Iterable.class);
-            cachedEmptyImmutableList = toImm.invoke(null, java.util.Collections.emptyList());
+            cachedEmptyImmutableList = toImm.invoke(null, Collections.emptyList());
             return cachedEmptyImmutableList;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            emptyImmutableLookupFailed = true;
+            warnOnce(
+                "x_empty_immutable",
+                "Empty immutable list helper not found on this X version; falling back safely.",
+                t
+            );
             return null;
         }
     }
@@ -91,7 +116,12 @@ public final class NsfwKillerPrefs {
                 xPostMediaField = f;
             }
             return f.get(postContent);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce(
+                "x_post_media_field",
+                "X PostContent media field 'd' not found on this version; leaving media untouched.",
+                t
+            );
             return null;
         }
     }
@@ -104,9 +134,33 @@ public final class NsfwKillerPrefs {
             Object friendship = author.getClass().getMethod("p").invoke(author);
             if (friendship == null) return false;
             return friendship.getClass().getField("a").getBoolean(friendship);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce(
+                "x_author_followed",
+                "X follow-status reflection failed on this version; allowing media to avoid blanking followed posts.",
+                t
+            );
             return true;
         }
+    }
+
+    /**
+     * Always returns an empty media list for an X PostContent (com.x.models.v0),
+     * falling back to the original field instead of crashing if the immutable list
+     * helper was renamed on a different X version.
+     */
+    public static Object getXPostTextOnly(Object postContent) {
+        if (postContent == null) return null;
+        Object empty = getEmptyImmutableList(postContent.getClass().getClassLoader());
+        if (empty != null) return empty;
+        return readXPostMediaField(postContent);
+    }
+
+    /**
+     * Always returns an empty media list for an X Repost (com.x.models.u8) safely.
+     */
+    public static Object getXRepostTextOnly(Object repost) {
+        return getXPostTextOnly(readXRepostContent(repost));
     }
 
     /**
@@ -145,7 +199,12 @@ public final class NsfwKillerPrefs {
                 xRepostPostField = f;
             }
             return f.get(repost);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce(
+                "x_repost_field",
+                "X Repost content field 'a' not found on this version; leaving repost media untouched.",
+                t
+            );
             return null;
         }
     }
@@ -181,7 +240,8 @@ public final class NsfwKillerPrefs {
             Field f = cls.getDeclaredField(name);
             f.setAccessible(true);
             return f;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce("field_" + cls.getName() + "_" + name, "Field '" + name + "' not found on " + cls.getName(), t);
             return null;
         }
     }
@@ -195,7 +255,8 @@ public final class NsfwKillerPrefs {
                 rLinkSubscribedField = f;
             }
             return f != null && f.getBoolean(link);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce("reddit_subscribed", "Reddit Link.subscribed lookup failed; allowing media safely.", t);
             return true;
         }
     }
@@ -211,7 +272,8 @@ public final class NsfwKillerPrefs {
                 else rLinkMediaMetaField = f;
             }
             return f != null ? f.get(link) : null;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce("reddit_link_" + name, "Reddit Link." + name + " read failed.", t);
             return null;
         }
     }
@@ -228,9 +290,10 @@ public final class NsfwKillerPrefs {
 
     public static Object getRedditLinkMediaMetadata(Object link) {
         if (link == null || shouldHideMedia(isRedditLinkSubscribed(link))) {
-            return java.util.Collections.emptyMap();
+            return Collections.emptyMap();
         }
-        return readLinkField(link, "mediaMetadata", 2);
+        Object meta = readLinkField(link, "mediaMetadata", 2);
+        return meta != null ? meta : Collections.emptyMap();
     }
 
     public static boolean isRedditLinkVideo(Object link) {
@@ -242,7 +305,8 @@ public final class NsfwKillerPrefs {
                 rLinkIsVideoField = f;
             }
             return f != null && f.getBoolean(link);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce("reddit_is_video", "Reddit Link.isVideo lookup failed.", t);
             return false;
         }
     }
@@ -259,9 +323,10 @@ public final class NsfwKillerPrefs {
 
     public static Object getRedditLinkMediaMetadataFollowingOnly(Object link) {
         if (link == null || !isRedditLinkSubscribed(link)) {
-            return java.util.Collections.emptyMap();
+            return Collections.emptyMap();
         }
-        return readLinkField(link, "mediaMetadata", 2);
+        Object meta = readLinkField(link, "mediaMetadata", 2);
+        return meta != null ? meta : Collections.emptyMap();
     }
 
     public static boolean isRedditLinkVideoFollowingOnly(Object link) {
@@ -273,7 +338,8 @@ public final class NsfwKillerPrefs {
                 rLinkIsVideoField = f;
             }
             return f != null && f.getBoolean(link);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce("reddit_is_video_following", "Reddit Link.isVideo lookup failed.", t);
             return false;
         }
     }
@@ -281,12 +347,17 @@ public final class NsfwKillerPrefs {
     /**
      * Adds the "NSFW Killer Modes" item into X's ContentYouSeeSettingsList
      * using reflection so no extra Dalvik registers are needed in the hooked method.
+     * Logs a one-time diagnostic warning and leaves X Settings intact if obfuscated classes moved.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void addXSettingsEntry(List list) {
         if (list == null) return;
         try {
             ClassLoader cl = NsfwKillerPrefs.class.getClassLoader();
+            if (cl == null) {
+                warnOnce("x_settings_cl", "ClassLoader unavailable when adding X settings entry.", null);
+                return;
+            }
             Class<?> literalCls = Class.forName("com.x.models.gd", false, cl);
             Object title = literalCls.getConstructor(String.class).newInstance("NSFW Killer Modes");
 
@@ -309,7 +380,12 @@ public final class NsfwKillerPrefs {
                     textIface, actionIface, iconCls, List.class, List.class, String.class, int.class)
                 .newInstance(title, action, null, null, keywords, null, 44);
             list.add(item);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce(
+                "x_settings_entry",
+                "Could not inject 'NSFW Killer Modes' into X Settings on this APK version; skipping safely.",
+                t
+            );
         }
     }
 
@@ -339,7 +415,8 @@ public final class NsfwKillerPrefs {
                     }
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            warnOnce("find_activity", "Unable to locate resumed Activity for settings dialog.", t);
         }
         return null;
     }
@@ -347,7 +424,7 @@ public final class NsfwKillerPrefs {
     public static void showSettingsDialog() {
         new Handler(Looper.getMainLooper()).post(() -> {
             final Activity activity = findResumedActivity();
-            if (activity == null || activity.isFinishing()) return;
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
 
             final SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             cachedPrefs = prefs;

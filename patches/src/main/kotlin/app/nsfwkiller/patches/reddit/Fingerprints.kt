@@ -1,4 +1,4 @@
-package app.template.patches.reddit
+package app.nsfwkiller.patches.reddit
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.string

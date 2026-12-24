@@ -1,4 +1,4 @@
-rootProject.name = "morphe-patches-template"
+rootProject.name = "morphe-nsfw-killer-patches"
 
 pluginManagement {
     repositories {

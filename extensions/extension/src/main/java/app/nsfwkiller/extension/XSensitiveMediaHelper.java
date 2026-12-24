@@ -1,4 +1,4 @@
-package app.template.extension;
+package app.nsfwkiller.extension;
 
 import android.util.Log;
 import java.lang.reflect.Constructor;
@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * Helper for X (Twitter) sensitive media interstitial synthesis when the server
  * omits BlurImageInterstitial (e.g. non-VPN regions) even though SensitiveMediaWarning
- * or isPossiblySensitive is set.
+ * or isPossiblySensitive is set. Fails safely with diagnostic logging on unsupported versions.
  */
 @SuppressWarnings("unused")
 public final class XSensitiveMediaHelper {
@@ -37,6 +37,11 @@ public final class XSensitiveMediaHelper {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static synchronized void init(ClassLoader cl) {
         if (initialized || initFailed) return;
+        if (cl == null) {
+            initFailed = true;
+            Log.w(TAG, "XSensitiveMediaHelper: ClassLoader unavailable; disabling interstitial synthesis safely.");
+            return;
+        }
         try {
             Class<?> presenterCls = Class.forName("com.x.sensitivemedia.impl.q", false, cl);
             presenterPostField = presenterCls.getDeclaredField("a");
@@ -77,7 +82,7 @@ public final class XSensitiveMediaHelper {
             initialized = true;
         } catch (Throwable t) {
             initFailed = true;
-            Log.e(TAG, "XSensitiveMediaHelper init failed", t);
+            Log.w(TAG, "XSensitiveMediaHelper init failed (likely unsupported X version); disabling synthesis safely.", t);
         }
     }
 

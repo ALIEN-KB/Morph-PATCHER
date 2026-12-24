@@ -1,8 +1,9 @@
-package app.template.patches.twitter
+package app.nsfwkiller.patches.twitter
 
 import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
+import app.morphe.patcher.resource.ResourceType
+import app.morphe.patcher.resourceLiteral
 import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.AccessFlags
 
@@ -31,24 +32,24 @@ object DmNsfwMediaFilterGetterFingerprint : Fingerprint(
 )
 
 /**
- * com.x.settings.privacy.contentyousee.sensitivemedia.C100124b.mo72008a() -> List
  * Returns the "Sensitive media" entry for Settings search/navigation.
+ * Uses package prefix + dynamic string resource name instead of hardcoded class letter or hex ID.
  */
 object SensitiveMediaSettingsListFingerprint : Fingerprint(
-    definingClass = "Lcom/x/settings/privacy/contentyousee/sensitivemedia/b;",
+    definingClass = ":com/x/settings/privacy/contentyousee/sensitivemedia/",
     returnType = "Ljava/util/List;",
     parameters = emptyList(),
     filters = listOf(
-        literal(0x7f133af6) // R.string.settings_sensitive_media_title
+        resourceLiteral(ResourceType.STRING, "settings_sensitive_media_title")
     )
 )
 
 /**
- * com.x.settings.privacy.contentyousee.C100111a.mo72008a() -> List
  * Builds the "Content you see" settings menu (includes Sensitive media & web row).
+ * Uses package prefix + feature-flag string anchor to survive class-letter renames.
  */
 object ContentYouSeeSettingsListFingerprint : Fingerprint(
-    definingClass = "Lcom/x/settings/privacy/contentyousee/a;",
+    definingClass = ":com/x/settings/privacy/contentyousee/",
     returnType = "Ljava/util/List;",
     parameters = emptyList(),
     filters = listOf(
@@ -57,9 +58,9 @@ object ContentYouSeeSettingsListFingerprint : Fingerprint(
 )
 
 /**
- * com.x.clock.AbstractC60756d.m63349d(...)
  * Reusable sensitive media interstitial overlay composable.
  * Parameter p8 (index 8) is `showActionButton` (controls the "Show" button).
+ * Uses dynamic string resource names instead of hardcoded hex IDs.
  */
 object SensitiveMediaInterstitialOverlayFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC, AccessFlags.FINAL),
@@ -73,8 +74,8 @@ object SensitiveMediaInterstitialOverlayFingerprint : Fingerprint(
         "I", "I"
     ),
     filters = listOf(
-        literal(0x7f1339cd), // R.string.sensitive_media_interstitial_show
-        literal(0x7f1339ce)  // R.string.sensitive_media_interstitial_show_sensitive_media
+        resourceLiteral(ResourceType.STRING, "sensitive_media_interstitial_show"),
+        resourceLiteral(ResourceType.STRING, "sensitive_media_interstitial_show_sensitive_media")
     )
 )
 
@@ -90,7 +91,7 @@ object SensitiveMediaScreenInitFingerprint : Fingerprint(
 )
 
 /**
- * com.x.models.search.C81572t0.<init>(Boolean hideSensitiveContent, boolean removeBlockedAndMutedAccounts)
+ * com.x.models.search.t0.<init>(Boolean hideSensitiveContent, boolean removeBlockedAndMutedAccounts)
  * SearchSafetySettings data class constructor.
  */
 object SearchSafetySettingsInitFingerprint : Fingerprint(
@@ -102,7 +103,7 @@ object SearchSafetySettingsInitFingerprint : Fingerprint(
 )
 
 /**
- * com.x.models.v0.mo77095h() -> kotlinx.collections.immutable.d (media list on post content)
+ * com.x.models.v0.h() -> kotlinx.collections.immutable.d (media list on post content)
  */
 object PostContentMediaListFingerprint : Fingerprint(
     definingClass = "Lcom/x/models/v0;",
@@ -113,7 +114,7 @@ object PostContentMediaListFingerprint : Fingerprint(
 )
 
 /**
- * com.x.models.u8.mo77095h() -> kotlinx.collections.immutable.d (media list on repost/retweet)
+ * com.x.models.u8.h() -> kotlinx.collections.immutable.d (media list on repost/retweet)
  * Delegates directly to this.a.d in bytecode, bypassing v0.h().
  */
 object RepostMediaListFingerprint : Fingerprint(
@@ -125,7 +126,7 @@ object RepostMediaListFingerprint : Fingerprint(
 )
 
 /**
- * com.x.sensitivemedia.impl.q.mo62955b(Composer, int) -> Object
+ * com.x.sensitivemedia.impl.q.b(Composer, int) -> Object
  * SensitiveMediaInterstitialPresenter compose entry point.
  */
 object SensitiveMediaPresenterFingerprint : Fingerprint(
@@ -137,7 +138,6 @@ object SensitiveMediaPresenterFingerprint : Fingerprint(
 )
 
 /**
- * com.x.sensitivemedia.api.C99292j.m84875a(...)
  * Renders the blurred sensitive media card and attaches the clickable reveal callback.
  */
 object SensitiveMediaCardClickableFingerprint : Fingerprint(

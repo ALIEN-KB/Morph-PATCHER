@@ -10,7 +10,7 @@ plugins {
     alias(libs.plugins.animalsniffer)
 }
 
-group = "app.template"
+group = "app.nsfwkiller"
 
 patches {
     about {
