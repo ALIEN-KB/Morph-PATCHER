@@ -34,11 +34,6 @@ public final class NsfwKillerPrefs {
     private static volatile boolean emptyImmutableLookupFailed = false;
     private static volatile Field xPostMediaField;
     private static volatile Field xRepostPostField;
-    private static volatile Field rLinkSubscribedField;
-    private static volatile Field rLinkMediaField;
-    private static volatile Field rLinkPreviewField;
-    private static volatile Field rLinkMediaMetaField;
-    private static volatile Field rLinkIsVideoField;
 
     private NsfwKillerPrefs() {}
 
@@ -263,115 +258,6 @@ public final class NsfwKillerPrefs {
         return !isXPostAuthorFollowed(postContent);
     }
 
-    private static Field getField(Class<?> cls, String name) {
-        try {
-            Field f = cls.getDeclaredField(name);
-            f.setAccessible(true);
-            return f;
-        } catch (Throwable t) {
-            warnOnce("field_" + cls.getName() + "_" + name, "Field '" + name + "' not found on " + cls.getName(), t);
-            return null;
-        }
-    }
-
-    private static boolean isRedditLinkSubscribed(Object link) {
-        if (link == null) return false;
-        try {
-            Field f = rLinkSubscribedField;
-            if (f == null) {
-                f = getField(link.getClass(), "subscribed");
-                rLinkSubscribedField = f;
-            }
-            return f != null && f.getBoolean(link);
-        } catch (Throwable t) {
-            warnOnce("reddit_subscribed", "Reddit Link.subscribed lookup failed; allowing media safely.", t);
-            return true;
-        }
-    }
-
-    private static Object readLinkField(Object link, String name, int kind) {
-        if (link == null) return null;
-        try {
-            Field f = (kind == 0) ? rLinkMediaField : (kind == 1) ? rLinkPreviewField : rLinkMediaMetaField;
-            if (f == null) {
-                f = getField(link.getClass(), name);
-                if (kind == 0) rLinkMediaField = f;
-                else if (kind == 1) rLinkPreviewField = f;
-                else rLinkMediaMetaField = f;
-            }
-            return f != null ? f.get(link) : null;
-        } catch (Throwable t) {
-            warnOnce("reddit_link_" + name, "Reddit Link." + name + " read failed.", t);
-            return null;
-        }
-    }
-
-    public static Object getRedditLinkMedia(Object link) {
-        if (link == null || shouldHideMedia(isRedditLinkSubscribed(link))) return null;
-        return readLinkField(link, "media", 0);
-    }
-
-    public static Object getRedditLinkPreview(Object link) {
-        if (link == null || shouldHideMedia(isRedditLinkSubscribed(link))) return null;
-        return readLinkField(link, "preview", 1);
-    }
-
-    public static Object getRedditLinkMediaMetadata(Object link) {
-        if (link == null || shouldHideMedia(isRedditLinkSubscribed(link))) {
-            return Collections.emptyMap();
-        }
-        Object meta = readLinkField(link, "mediaMetadata", 2);
-        return meta != null ? meta : Collections.emptyMap();
-    }
-
-    public static boolean isRedditLinkVideo(Object link) {
-        if (link == null || shouldHideMedia(isRedditLinkSubscribed(link))) return false;
-        try {
-            Field f = rLinkIsVideoField;
-            if (f == null) {
-                f = getField(link.getClass(), "isVideo");
-                rLinkIsVideoField = f;
-            }
-            return f != null && f.getBoolean(link);
-        } catch (Throwable t) {
-            warnOnce("reddit_is_video", "Reddit Link.isVideo lookup failed.", t);
-            return false;
-        }
-    }
-
-    public static Object getRedditLinkMediaFollowingOnly(Object link) {
-        if (link == null || !isRedditLinkSubscribed(link)) return null;
-        return readLinkField(link, "media", 0);
-    }
-
-    public static Object getRedditLinkPreviewFollowingOnly(Object link) {
-        if (link == null || !isRedditLinkSubscribed(link)) return null;
-        return readLinkField(link, "preview", 1);
-    }
-
-    public static Object getRedditLinkMediaMetadataFollowingOnly(Object link) {
-        if (link == null || !isRedditLinkSubscribed(link)) {
-            return Collections.emptyMap();
-        }
-        Object meta = readLinkField(link, "mediaMetadata", 2);
-        return meta != null ? meta : Collections.emptyMap();
-    }
-
-    public static boolean isRedditLinkVideoFollowingOnly(Object link) {
-        if (link == null || !isRedditLinkSubscribed(link)) return false;
-        try {
-            Field f = rLinkIsVideoField;
-            if (f == null) {
-                f = getField(link.getClass(), "isVideo");
-                rLinkIsVideoField = f;
-            }
-            return f != null && f.getBoolean(link);
-        } catch (Throwable t) {
-            warnOnce("reddit_is_video_following", "Reddit Link.isVideo lookup failed.", t);
-            return false;
-        }
-    }
-
     /**
      * Adds the "NSFW Killer Modes" item into X's ContentYouSeeSettingsList
      * using reflection so no extra Dalvik registers are needed in the hooked method.
@@ -475,7 +361,7 @@ public final class NsfwKillerPrefs {
             };
             final String[] labels = new String[] {
                 "Text-only mode (hide all images & videos)",
-                "Following-only media (only from followed accounts / subreddits)"
+                "Following-only media (only from followed accounts)"
             };
 
             new AlertDialog.Builder(activity)

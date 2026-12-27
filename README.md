@@ -5,9 +5,9 @@ Morphe patches to block adult/NSFW content, lock sensitive media settings, and p
 ## About
 
 - **Default ON**: Forces sensitive/NSFW filtering ON, hides/locks the sensitive media toggles in Settings, hides the "Show" unblur button, and forces Search safe mode ON.
-- **Optional patch (default OFF)** — enable **Media filter mode** in Morphe Manager and pick one mode:
-  - **In-app toggle menu**: Switch live between Text-only mode and Following-only media inside the app (Reddit: tap *Blur NSFW images* in *Settings -> View Options*; X: *NSFW Killer Modes* under *Content you see*).
-  - **Following-only media**: Shows images and videos only from accounts you follow (X) or subreddits you are subscribed to (Reddit).
+- **Optional patch on X (default OFF)** — enable **Media filter mode** in Morphe Manager and pick one mode:
+  - **In-app toggle menu**: Switch live between Text-only mode and Following-only media inside X (*NSFW Killer Modes* under *Content you see*).
+  - **Following-only media**: Shows images and videos only from accounts you follow on X.
   - **Text-only mode**: Removes all images, GIFs, and videos so only text posts are shown.
 
 ### Compatibility & third-party bundles
@@ -27,11 +27,11 @@ Click the button below, or manually add this repo URL to Morphe Manager: `https:
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.0.0](https://github.com/ALIEN-KB/Morph-PATCHER/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**9 patches** across **2 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.0.0](https://github.com/ALIEN-KB/Morph-PATCHER/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**8 patches** across **2 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
-| 1 | [**Reddit**](PATCHES.md#reddit-comredditfrontpage) | 3 | `2026.51.0` | [`com.reddit.frontpage`](https://play.google.com/store/apps/details?id=com.reddit.frontpage) |
+| 1 | [**Reddit**](PATCHES.md#reddit-comredditfrontpage) | 2 | `2026.51.0` | [`com.reddit.frontpage`](https://play.google.com/store/apps/details?id=com.reddit.frontpage) |
 | 2 | [**X**](PATCHES.md#x-comtwitterandroid) | 6 | `12.53.0-prod.01` | [`com.twitter.android`](https://play.google.com/store/apps/details?id=com.twitter.android) |
 <!-- PATCHES_END -->
 

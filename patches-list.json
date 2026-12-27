@@ -242,54 +242,6 @@
     },
     {
       "name": "Media filter mode",
-      "description": "Optional media filter: choose between an in-app toggle menu (tap 'Blur NSFW images' in Settings -> View Options), Following-only media (subscribed subreddits only), or Text-only mode.",
-      "default": false,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.reddit.frontpage",
-          "name": "Reddit",
-          "description": null,
-          "apkFileType": "APKM",
-          "appIconColor": "#FF4500",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": null,
-              "versionCodes": null,
-              "isExperimental": true,
-              "minSdk": null,
-              "description": null
-            },
-            {
-              "version": "2026.51.0",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": null,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": [
-        {
-          "key": "mode",
-          "title": "Filter mode",
-          "description": "Select a single media filtering mode for Reddit posts (NSFW blur stays locked ON).",
-          "required": true,
-          "type": "kotlin.String",
-          "default": "in_app",
-          "values": {
-            "In-app toggle menu": "in_app",
-            "Following-only media": "following_only",
-            "Text-only mode": "text_only"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Media filter mode",
       "description": "Optional media filter: choose between an in-app toggle menu ('NSFW Killer Modes' in Content you see), Following-only media (followed accounts only), or Text-only mode.",
       "default": false,
       "category": null,

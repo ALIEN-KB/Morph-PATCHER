@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.0.0** (`main`) · **9 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.0.0** (`main`) · **8 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -12,7 +12,6 @@
 |---|---|
 | **Force hide NSFW content** | Forces 'Show NSFW (18+)' OFF and 'Blur NSFW images' ON for both logged-in and Anonymous/Incognito sessions. |
 | **Lock NSFW settings toggles** | Disables the 'Show NSFW (18+)' and 'Blur NSFW images' switches in Reddit Settings so they cannot be turned off. |
-| **Media filter mode** | Optional media filter: choose between an in-app toggle menu (tap 'Blur NSFW images' in Settings -&gt; View Options), Following-only media (subscribed subreddits only), or Text-only mode.<br><sub>Options: Filter mode</sub> |
 
 ---
 
