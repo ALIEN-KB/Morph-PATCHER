@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/ALIEN-KB/Morph-PATCHER/compare/v1.0.0...v1.0.1) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* ship updated Reddit and X patches ([c6bb866](https://github.com/ALIEN-KB/Morph-PATCHER/commit/c6bb866af62f0954c89f2272093e76220bbb942c))
+
 ## 1.0.0 (2026-12-24)
 
 ### ✨ New Features
