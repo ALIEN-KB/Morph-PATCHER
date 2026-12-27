@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-24T17:26:39",
-  "description": "## 1.0.0 (2026-12-24)\n\n### ✨ New Features\n\n* **extensions:** add NSFW killer extension and sensitive media helpers ([10e0a0f](https://github.com/ALIEN-KB/Morph-PATCHER/commit/10e0a0fe7785a6d6447febf0875e96049692fb84))\n* **patches:** add fallback fingerprint and robust handling for reddit NSFW settings ([aee3d6d](https://github.com/ALIEN-KB/Morph-PATCHER/commit/aee3d6d10e2877f54dda2c3f7c5c0e8d8459bee4))",
-  "download_url": "https://github.com/ALIEN-KB/Morph-PATCHER/releases/download/v1.0.0/patches-1.0.0.mpp",
+  "created_at": "2026-12-27T16:24:37",
+  "description": "## [1.0.1](https://github.com/ALIEN-KB/Morph-PATCHER/compare/v1.0.0...v1.0.1) (2026-12-27)\n\n### 🐛 Bug Fixes\n\n* ship updated Reddit and X patches ([c6bb866](https://github.com/ALIEN-KB/Morph-PATCHER/commit/c6bb866af62f0954c89f2272093e76220bbb942c))",
+  "download_url": "https://github.com/ALIEN-KB/Morph-PATCHER/releases/download/v1.0.1/patches-1.0.1.mpp",
   "signature_download_url": "",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
